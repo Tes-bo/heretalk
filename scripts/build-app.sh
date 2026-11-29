@@ -6,6 +6,10 @@ CONTENTS="$APP/Contents"
 MACOS="$CONTENTS/MacOS"
 mkdir -p "$MACOS"
 cp "$ROOT/mac/HereTalk-Info.plist" "$CONTENTS/Info.plist"
+mkdir -p "$CONTENTS/Resources"
+if [[ -f "$ROOT/mac/AppIcon.icns" ]]; then
+  cp "$ROOT/mac/AppIcon.icns" "$CONTENTS/Resources/AppIcon.icns"
+fi
 cat > "$MACOS/HereTalk" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail

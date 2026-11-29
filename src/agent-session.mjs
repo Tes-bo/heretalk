@@ -12,16 +12,44 @@ const WRAP_WRITE =
 
 export async function authStatus() {
   try {
-    return await Cursor.auth.status();
+    const status = await Cursor.auth.status();
+    if (status?.status !== "logged-in") return status || { status: "logged-out" };
+    // auth.status can report logged-in while the minted key is already rejected.
+    try {
+      await Cursor.models.list();
+      return status;
+    } catch (err) {
+      const msg = String(err?.message || err);
+      if (/invalid user api key|invalid api key|401/i.test(msg)) {
+        return { status: "logged-out", reason: "invalid-api-key" };
+      }
+      return status;
+    }
   } catch {
     return { status: "logged-out" };
   }
 }
 
-export async function login() {
+export async function login({ onLoginUrl } = {}) {
+  try {
+    await Cursor.auth.logout();
+  } catch {
+    /* ignore */
+  }
+  const { spawn } = await import("node:child_process");
+  const openUrl = (url) => {
+    try {
+      onLoginUrl?.(url);
+    } catch {
+      /* ignore */
+    }
+    // Force the system browser; SDK's default opener can be a no-op in some shells.
+    spawn("open", [url], { detached: true, stdio: "ignore" }).unref();
+  };
   return Cursor.auth.login({
     apiKeyName: "HereTalk",
-    openBrowser: true,
+    openBrowser: openUrl,
+    onLoginUrl: openUrl,
   });
 }
 
@@ -32,7 +60,11 @@ export async function listModels() {
       id: m.id,
       name: m.displayName || m.id,
     }));
-  } catch {
+  } catch (err) {
+    const msg = String(err?.message || err);
+    if (/invalid user api key|invalid api key|401/i.test(msg)) {
+      throw err;
+    }
     return [];
   }
 }
@@ -59,12 +91,17 @@ export class TalkSession {
     const model = this.modelId.startsWith("composer-2")
       ? { id: this.modelId, params: [{ id: "fast", value: "true" }] }
       : { id: this.modelId };
-    this.agent = await Agent.create({
-      model,
-      name: "HereTalk",
-      tools: this.writeMode ? WRITE_TOOLS : READ_TOOLS,
-      local: { cwd },
-    });
+    try {
+      this.agent = await Agent.create({
+        model,
+        name: "HereTalk",
+        tools: this.writeMode ? WRITE_TOOLS : READ_TOOLS,
+        local: { cwd },
+      });
+    } catch (err) {
+      this.cwd = null;
+      throw err;
+    }
     this.emit({
       type: "ready",
       path: cwd,

@@ -71,6 +71,6 @@ export function authFor(ide) {
   return ide === "kiro" ? kiroAuthStatus() : cursorAuth();
 }
 
-export function loginFor(ide) {
-  return ide === "kiro" ? kiroLogin() : cursorLogin();
+export function loginFor(ide, opts = {}) {
+  return ide === "kiro" ? kiroLogin() : cursorLogin(opts);
 }

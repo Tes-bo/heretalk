@@ -20,6 +20,7 @@ import {
 } from "./projects.mjs";
 import { ensureSttDaemon, stopSttDaemon, transcribe } from "./transcribe.mjs";
 import { ttsBackend } from "./speak.mjs";
+import { friendlyError } from "./errors.mjs";
 
 const PORT = Number(process.env.PORT || 4780);
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -72,14 +73,20 @@ function broadcast(event) {
 
 async function snapshot() {
   const ide = session.ide === "kiro" ? "kiro" : "cursor";
-  const auth = await authFor(ide);
+  let auth = await authFor(ide);
   const maps = loadSettings().remoteMaps || {};
   lastProjects = applyRemoteMaps(await listIdeProjects(ide), maps);
   if (ide === "cursor" && auth.status === "logged-in") {
     try {
       lastModels = await listModels();
-    } catch {
-      lastModels = lastModels || [];
+    } catch (err) {
+      const nice = friendlyError(err);
+      if (nice.code === "invalid-api-key") {
+        auth = { status: "logged-out", reason: "invalid-api-key" };
+        lastModels = [];
+      } else {
+        lastModels = lastModels || [];
+      }
     }
   } else if (ide === "kiro") {
     lastModels = [];
@@ -167,6 +174,23 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === "GET" && url.pathname === "/icon.png") {
+      const icon = join(ROOT, "../mac/heretalk-icon.png");
+      if (!existsSync(icon)) {
+        res.writeHead(404);
+        res.end("missing");
+        return;
+      }
+      const data = readFileSync(icon);
+      res.writeHead(200, {
+        "Content-Type": "image/png",
+        "Cache-Control": "no-store",
+        "Content-Length": data.length,
+      });
+      res.end(data);
+      return;
+    }
+
     if (req.method === "GET" && url.pathname === "/api/events") {
       res.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",
@@ -186,9 +210,26 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "POST" && url.pathname === "/api/login") {
       json(res, 200, { ok: true });
-      loginFor(session.ide)
-        .then(async () => broadcast(await snapshot()))
-        .catch((err) => broadcast({ type: "error", message: err.message }));
+      broadcast({
+        type: "status",
+        value: "login",
+        detail: session.ide === "kiro" ? "Opening Terminal…" : "Opening browser…",
+      });
+      loginFor(session.ide, {
+        onLoginUrl: (loginUrl) => {
+          console.log("login url", loginUrl);
+          broadcast({ type: "login-url", url: loginUrl });
+        },
+      })
+        .then(async () => {
+          console.log("login ok");
+          broadcast(await snapshot());
+        })
+        .catch((err) => {
+          const nice = friendlyError(err);
+          console.error("login failed", nice.message);
+          broadcast({ type: "error", message: nice.message, code: nice.code });
+        });
       return;
     }
 
@@ -270,7 +311,15 @@ const server = createServer(async (req, res) => {
         body.writeMode !== undefined ? Boolean(body.writeMode) : session.writeMode;
       console.log("attach", ide, body.path, modelId, writeMode ? "write" : "read");
       ensureSttDaemon();
-      await session.attach(body.path, { ide, modelId, writeMode });
+      try {
+        await session.attach(body.path, { ide, modelId, writeMode });
+      } catch (err) {
+        const nice = friendlyError(err);
+        console.error("attach failed", nice.message);
+        json(res, 401, { error: nice.message, code: nice.code });
+        if (nice.auth === "logged-out") broadcast(await snapshot());
+        return;
+      }
       json(res, 200, {
         ok: true,
         path: body.path,
@@ -314,9 +363,11 @@ const server = createServer(async (req, res) => {
       const { text } = await readJson(req);
       console.log("say", text);
       json(res, 200, { ok: true });
-      session.say(text).catch((err) => {
-        console.error("say failed", err);
-        broadcast({ type: "error", message: err.message });
+      session.say(text).catch(async (err) => {
+        const nice = friendlyError(err);
+        console.error("say failed", nice.message);
+        broadcast({ type: "error", message: nice.message, code: nice.code });
+        if (nice.auth === "logged-out") broadcast(await snapshot());
       });
       return;
     }
@@ -344,7 +395,8 @@ const server = createServer(async (req, res) => {
     res.writeHead(404);
     res.end("not found");
   } catch (err) {
-    json(res, 500, { error: err.message || String(err) });
+    const nice = friendlyError(err);
+    json(res, 500, { error: nice.message, code: nice.code });
   }
 });
 
