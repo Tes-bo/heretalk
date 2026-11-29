@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+if curl -sf -o /dev/null "http://127.0.0.1:${PORT:-4780}/"; then
+  curl -s -X POST "http://127.0.0.1:${PORT:-4780}/api/open" >/dev/null
+  exit 0
+fi
+if [[ ! -d node_modules ]]; then
+  npm install
+fi
+if [[ ! -x mac/HereTalkSTT.app/Contents/MacOS/HereTalkSTT ]]; then
+  npm run build:stt
+fi
+export HERETALK_OPEN="${HERETALK_OPEN:-1}"
+exec node src/index.mjs "$@"

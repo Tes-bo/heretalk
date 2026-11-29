@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+*.log
+.heretalk/
+.talk-app/
+mac/HereTalk.app/
+mac/HereTalkSTT.app/
+mac/TalkSTT.app/

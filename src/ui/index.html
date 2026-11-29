@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>HereTalk</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --fg: CanvasText;
+    --muted: color-mix(in oklab, CanvasText 48%, Canvas);
+    --line: color-mix(in oklab, CanvasText 12%, Canvas);
+    --ok: #1d4ed8;
+    --listen: #0f766e;
+    --think: #a16207;
+    --speak: #6d28d9;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    background: Canvas;
+    color: var(--fg);
+    display: flex;
+    flex-direction: column;
+    letter-spacing: -0.01em;
+  }
+  header { padding: 18px 20px 8px; }
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+  .project {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+  }
+  .project b { font-weight: 500; font-size: 16px; }
+  .project span { color: var(--muted); font-size: 12px; }
+  .hint {
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: 4px;
+    min-height: 1.2em;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+  .row button, .mode {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .row button.on, .mode.on { color: var(--fg); }
+  .model select {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    padding: 0;
+    max-width: 100%;
+    outline: none;
+  }
+  main {
+    flex: 1;
+    padding: 8px 20px 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  .line.you { color: var(--muted); font-size: 13px; }
+  .line.me { font-size: 16px; }
+  .picker {
+    display: none;
+    position: absolute;
+    inset: 52px 12px auto 12px;
+    background: Canvas;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: auto;
+    max-height: 60%;
+    z-index: 2;
+  }
+  .picker.open { display: block; }
+  .picker button, .picker .dead {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .picker button:last-child { border-bottom: 0; }
+  .picker .meta {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .picker .dead { opacity: 0.45; cursor: default; }
+  footer {
+    padding: 12px 20px 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  #orb {
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    border: 0;
+    padding: 0;
+    position: relative;
+    background:
+      radial-gradient(circle at 35% 30%, color-mix(in oklab, white 35%, transparent), transparent 42%),
+      radial-gradient(circle at 50% 55%, var(--orb, var(--ok)), color-mix(in oklab, var(--orb, var(--ok)) 55%, black));
+    box-shadow: 0 0 0 calc(8px * var(--lvl, 0.12)) color-mix(in oklab, var(--orb, var(--ok)) 28%, transparent);
+    transition: background 180ms ease, box-shadow 120ms ease, transform 120ms ease;
+  }
+  #orb.live { --orb: var(--listen); }
+  #orb.thinking { --orb: var(--think); animation: pulse 1.4s ease-in-out infinite; }
+  #orb.speaking { --orb: var(--speak); }
+  #orb.idle { --orb: var(--ok); }
+  #orb:active { transform: scale(0.96); }
+  #orb .glyph {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: white;
+  }
+  #orb svg { width: 28px; height: 28px; fill: currentColor; }
+  #orb .bars {
+    display: none;
+    align-items: end;
+    gap: 3px;
+    height: 22px;
+  }
+  #orb.live .mic, #orb.thinking .mic, #orb.speaking .mic { display: none; }
+  #orb.live .bars, #orb.speaking .bars { display: flex; }
+  #orb.thinking .spin { display: block; }
+  #orb .spin { display: none; width: 22px; height: 22px; border: 2px solid rgba(255,255,255,0.35); border-top-color: white; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  #orb .bars span {
+    width: 3px;
+    height: calc(6px + 16px * var(--h, 0.3));
+    border-radius: 2px;
+    background: white;
+    animation: bar 0.7s ease-in-out infinite;
+  }
+  #orb .bars span:nth-child(2) { animation-delay: 0.1s; }
+  #orb .bars span:nth-child(3) { animation-delay: 0.2s; }
+  #orb .bars span:nth-child(4) { animation-delay: 0.15s; }
+  #orb .bars span:nth-child(5) { animation-delay: 0.05s; }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.04); }
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes bar {
+    0%, 100% { transform: scaleY(0.45); }
+    50% { transform: scaleY(1); }
+  }
+  #caption { color: var(--muted); font-size: 13px; text-align: center; }
+  #typebox { width: 100%; }
+  #typed {
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    padding: 6px 0;
+    outline: none;
+  }
+  #typed::placeholder { color: var(--muted); }
+</style>
+<body>
+  <header>
+    <button class="project" id="who" type="button">
+      <b id="name">Choose a project</b>
+      <span id="mark"></span>
+    </button>
+    <div class="hint" id="hint">Open Cursor or Kiro and pick a local project</div>
+    <div class="row">
+      <button type="button" id="ide-cursor">Cursor</button>
+      <button type="button" id="ide-kiro" class="on">Kiro</button>
+      <button type="button" class="mode on" id="mode-read">Read</button>
+      <button type="button" class="mode" id="mode-write">Write</button>
+    </div>
+    <label class="model">
+      <select id="model"></select>
+    </label>
+  </header>
+  <div class="picker" id="picker"></div>
+  <main id="log"></main>
+  <footer>
+    <button id="orb" class="idle" type="button" aria-label="Start talking">
+      <span class="glyph mic">
+        <svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2z"/></svg>
+      </span>
+      <span class="glyph bars" aria-hidden="true">
+        <span style="--h:.35"></span><span style="--h:.7"></span><span style="--h:1"></span><span style="--h:.55"></span><span style="--h:.4"></span>
+      </span>
+      <span class="glyph spin" aria-hidden="true"></span>
+    </button>
+    <div id="caption">Sign in to start</div>
+    <form id="typebox">
+      <input id="typed" type="text" autocomplete="off" placeholder="Or type here" />
+    </form>
+  </footer>
+<script>
+const $ = (id) => document.getElementById(id);
+const state = {
+  auth: { status: "logged-out" },
+  ide: "kiro",
+  projects: [],
+  selected: null,
+  live: false,
+  busy: false,
+  phase: "idle",
+  buf: "",
+  notice: "",
+  micLabel: "",
+  models: [],
+  modelId: "",
+  writeMode: false,
+  tts: "say",
+};
+
+function post(path, body) {
+  return fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : "{}",
+  }).then((r) => r.json());
+}
+
+function ideName() {
+  return state.ide === "kiro" ? "Kiro" : "Cursor";
+}
+
+function loggedIn() {
+  return state.auth.status === "logged-in";
+}
+
+function renderHeader() {
+  const p = state.selected;
+  $("name").textContent = p ? p.name : "Choose a project";
+  $("mark").textContent = p?.current ? "frontmost" : p?.open ? "open" : "";
+  $("ide-cursor").classList.toggle("on", state.ide === "cursor");
+  $("ide-kiro").classList.toggle("on", state.ide === "kiro");
+  $("mode-read").classList.toggle("on", !state.writeMode);
+  $("mode-write").classList.toggle("on", state.writeMode);
+  if (!loggedIn()) $("hint").textContent = `Sign in with your ${ideName()} account once. No API key paste.`;
+  else if (!p) $("hint").textContent = `Pick a local ${ideName()} project`;
+  else if (state.live && state.busy) $("hint").textContent = "Keep talking to interrupt and add more";
+  else if (state.live) $("hint").textContent = "Listening · tap the orb to hang up";
+  else $("hint").textContent = p.mappedLocal || p.path;
+}
+
+function setOrbPhase(phase) {
+  state.phase = phase;
+  const orb = $("orb");
+  orb.classList.remove("idle", "live", "thinking", "speaking");
+  orb.classList.add(phase);
+  if (phase === "idle") orb.setAttribute("aria-label", "Start talking");
+  else if (phase === "thinking") orb.setAttribute("aria-label", "Thinking · tap to hang up");
+  else if (phase === "speaking") orb.setAttribute("aria-label", "Speaking · talk to interrupt");
+  else orb.setAttribute("aria-label", "Listening · tap to hang up");
+}
+
+function renderCaption() {
+  if (state.notice) $("caption").textContent = state.notice;
+  else if (!loggedIn() && state.auth.reason === "no-cli") $("caption").textContent = "Install kiro-cli first";
+  else if (!loggedIn()) $("caption").textContent = `Sign in with ${ideName()}`;
+  else if (!state.selected) $("caption").textContent = "Choose a project";
+  else if (state.phase === "thinking") $("caption").textContent = "Thinking… talk to add more";
+  else if (state.phase === "speaking") $("caption").textContent = "Speaking… talk to interrupt";
+  else if (state.live) $("caption").textContent = state.micLabel ? `Listening · ${state.micLabel}` : "Listening";
+  else $("caption").textContent = state.writeMode ? "Write mode · tap to talk" : "Read-only · tap to talk";
+}
+
+function renderPicker() {
+  const box = $("picker");
+  const rows = state.projects.map((p) => {
+    const meta = [
+      p.mappedLocal || p.path,
+      p.kind === "remote" && !p.talkable ? "remote · map local" : "",
+      p.current ? "frontmost" : p.open ? "open" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return `<button type="button" data-id="${encodeURIComponent(p.id)}"><b>${escape(p.name)}</b><span class="meta">${escape(meta)}</span></button>`;
+  });
+  if (!state.projects.length) {
+    rows.push(`<div class="dead"><b>No projects found</b><span class="meta">Open a folder in ${ideName()}</span></div>`);
+  }
+  rows.push(`<button type="button" data-pick="1">Choose another folder…</button>`);
+  box.innerHTML = rows.join("");
+}
+
+function escape(s) {
+  return String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll('"', "&quot;");
+}
+
+function show(role, text, replaceLastMe) {
+  if (!text) return;
+  const log = $("log");
+  if (replaceLastMe) {
+    const last = log.querySelector(".line.me:last-child");
+    if (last) {
+      last.textContent = text;
+      return;
+    }
+  }
+  const div = document.createElement("div");
+  div.className = "line " + role;
+  div.textContent = text;
+  log.appendChild(div);
+  while (log.children.length > 6) log.removeChild(log.firstChild);
+}
+
+function renderModels() {
+  const sel = $("model");
+  sel.style.display = state.models.length ? "block" : "none";
+  sel.innerHTML = state.models
+    .map(
+      (m) =>
+        `<option value="${escape(m.id)}"${m.id === state.modelId ? " selected" : ""}>${escape(m.name)}</option>`,
+    )
+    .join("");
+}
+
+$("model").onchange = async () => {
+  state.modelId = $("model").value;
+  await post("/api/model", { id: state.modelId });
+};
+
+function applySnapshot(msg) {
+  const ideChanged = msg.ide && msg.ide !== state.ide;
+  if (msg.ide) state.ide = msg.ide;
+  state.auth = msg.auth || state.auth;
+  state.projects = msg.projects || [];
+  if (Array.isArray(msg.models)) state.models = msg.models;
+  if (msg.modelId) state.modelId = msg.modelId;
+  if (typeof msg.writeMode === "boolean") state.writeMode = msg.writeMode;
+  if (msg.tts) state.tts = msg.tts;
+  renderModels();
+  if (ideChanged) state.selected = null;
+  if (msg.cwd) {
+    state.selected =
+      state.projects.find((p) => p.path === msg.cwd) || {
+        name: msg.cwd.split("/").pop(),
+        path: msg.cwd,
+        talkable: true,
+        ide: state.ide,
+      };
+  } else if (!state.selected) {
+    state.selected =
+      state.projects.find((p) => p.talkable && p.current) ||
+      state.projects.find((p) => p.talkable && p.open) ||
+      state.projects.find((p) => p.talkable) ||
+      null;
+  }
+  renderPicker();
+  renderHeader();
+  renderCaption();
+}
+
+let loginPoll = 0;
+
+async function beginLogin() {
+  $("caption").textContent = state.ide === "kiro" ? "Complete login in Terminal…" : "Complete login in the browser…";
+  await post("/api/login");
+  if (state.ide !== "kiro") return;
+  clearInterval(loginPoll);
+  loginPoll = setInterval(async () => {
+    try {
+      const snap = await fetch("/api/state").then((r) => r.json());
+      applySnapshot(snap);
+      if (loggedIn()) {
+        clearInterval(loginPoll);
+        loginPoll = 0;
+        $("caption").textContent = "Signed in · tap to talk";
+      }
+    } catch {
+      /* ignore */
+    }
+  }, 2000);
+  setTimeout(() => {
+    if (loginPoll) {
+      clearInterval(loginPoll);
+      loginPoll = 0;
+    }
+  }, 180000);
+}
+
+$("ide-cursor").onclick = async (e) => {
+  e.stopPropagation();
+  await post("/api/ide", { ide: "cursor" });
+};
+$("ide-kiro").onclick = async (e) => {
+  e.stopPropagation();
+  await post("/api/ide", { ide: "kiro" });
+};
+$("mode-read").onclick = async (e) => {
+  e.stopPropagation();
+  await post("/api/write-mode", { writeMode: false });
+};
+$("mode-write").onclick = async (e) => {
+  e.stopPropagation();
+  await post("/api/write-mode", { writeMode: true });
+};
+
+$("who").onclick = (e) => {
+  e.stopPropagation();
+  $("picker").classList.toggle("open");
+};
+document.addEventListener("click", () => $("picker").classList.remove("open"));
+$("picker").addEventListener("click", (e) => e.stopPropagation());
+
+$("picker").onclick = async (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  $("picker").classList.remove("open");
+  if (btn.dataset.pick) {
+    const res = await post("/api/pick-folder");
+    if (res.project) await choose(res.project);
+    return;
+  }
+  const id = decodeURIComponent(btn.dataset.id);
+  const project = state.projects.find((p) => p.id === id);
+  if (project) await choose(project);
+};
+
+async function choose(project) {
+  if (project.kind === "remote" && !project.talkable) {
+    $("caption").textContent = "Choose a local checkout for this remote folder…";
+    const res = await post("/api/map-remote", { uri: project.uri || project.id.replace(/^[^:]+:/, "") });
+    if (res.cancelled) {
+      $("caption").textContent = "Cancelled";
+      return;
+    }
+    if (res.path) {
+      project = { ...project, path: res.path, talkable: true, mappedLocal: res.path };
+    }
+  }
+  state.selected = project;
+  renderHeader();
+  if (state.live) await hangup();
+}
+
+$("orb").onclick = async () => {
+  try {
+    if (!loggedIn()) {
+      await beginLogin();
+      return;
+    }
+    if (!state.selected) {
+      $("picker").classList.add("open");
+      return;
+    }
+    if (state.live) {
+      stopListening();
+      return;
+    }
+    await start();
+  } catch (err) {
+    state.notice = err.message || "Something went wrong";
+    renderCaption();
+  }
+};
+
+async function start() {
+  const p = state.selected;
+  if (!p?.talkable) {
+    $("caption").textContent = "Map a local checkout first";
+    return;
+  }
+  state.notice = "";
+  $("caption").textContent = "Attaching…";
+  try {
+    const res = await post("/api/attach", {
+      path: p.path,
+      modelId: state.modelId,
+      ide: state.ide,
+      writeMode: state.writeMode,
+    });
+    if (res.error) throw new Error(res.error);
+  } catch (err) {
+    $("caption").textContent = err.message || "Could not attach";
+    return;
+  }
+  listenGen += 1;
+  state.live = true;
+  state.busy = false;
+  state.buf = "";
+  setOrbPhase("live");
+  renderHeader();
+  renderCaption();
+  await listen(true);
+}
+
+function stopListening() {
+  listenGen += 1;
+  bargeArmed = false;
+  recOn = false;
+  holdMic = false;
+  state.live = false;
+  state.busy = false;
+  state.notice = "";
+  setOrbPhase("idle");
+  stopTracks();
+  post("/api/hangup");
+  renderHeader();
+  renderCaption();
+  $("caption").textContent = "Ended";
+}
+
+async function hangup() {
+  stopListening();
+}
+
+let recOn = false;
+let listenGen = 0;
+let pending = "";
+let mediaStream = null;
+let recorder = null;
+let chunks = [];
+let audioCtx = null;
+let analyser = null;
+let vadTimer = 0;
+let hadSpeech = false;
+let lastVoice = 0;
+let holdMic = false;
+let bargeArmed = false;
+
+async function pickMic() {
+  const bootstrap = await navigator.mediaDevices.getUserMedia({ audio: true });
+  bootstrap.getTracks().forEach((t) => t.stop());
+  const mics = (await navigator.mediaDevices.enumerateDevices()).filter(
+    (d) => d.kind === "audioinput",
+  );
+  const skip = /iphone|ipad|continuity/i;
+  const prefer = /macbook|built-in|imac|mac\s*mini|mac studio/i;
+  const chosen =
+    mics.find((m) => prefer.test(m.label) && !skip.test(m.label)) ||
+    mics.find((m) => !skip.test(m.label)) ||
+    mics[0];
+  const label = (chosen?.label || "Microphone")
+    .replace(/\s*\([0-9a-f:]{5,}\)\s*/i, "")
+    .trim();
+  return {
+    label,
+    constraints: {
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        ...(chosen?.deviceId ? { deviceId: { exact: chosen.deviceId } } : {}),
+      },
+    },
+  };
+}
+
+function pickMime() {
+  const types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+  return types.find((t) => MediaRecorder.isTypeSupported(t)) || "";
+}
+
+function rms() {
+  if (!analyser) return 0;
+  const data = new Uint8Array(analyser.fftSize);
+  analyser.getByteTimeDomainData(data);
+  let sum = 0;
+  for (const v of data) {
+    const x = (v - 128) / 128;
+    sum += x * x;
+  }
+  return Math.sqrt(sum / data.length);
+}
+
+function setLevel(v) {
+  $("orb").style.setProperty("--lvl", String(Math.min(1, v * 8)));
+}
+
+function stopTracks() {
+  clearInterval(vadTimer);
+  vadTimer = 0;
+  try { if (recorder && recorder.state === "recording") recorder.stop(); } catch {}
+  recorder = null;
+  chunks = [];
+  mediaStream?.getTracks().forEach((t) => t.stop());
+  mediaStream = null;
+  try { audioCtx?.close(); } catch {}
+  audioCtx = null;
+  analyser = null;
+  setLevel(0);
+}
+
+async function listen(on) {
+  stopTracks();
+  recOn = false;
+  if (!on) return;
+  if (!navigator.mediaDevices?.getUserMedia) {
+    $("caption").textContent = "Microphone unavailable in this window";
+    return;
+  }
+  $("caption").textContent = "Opening microphone…";
+  try {
+    const picked = await pickMic();
+    state.micLabel = picked.label;
+    mediaStream = await navigator.mediaDevices.getUserMedia(picked.constraints);
+  } catch {
+    $("caption").textContent = "Microphone denied. System Settings → Privacy → Microphone → Chrome";
+    state.live = false;
+    setOrbPhase("idle");
+    renderCaption();
+    return;
+  }
+  recOn = true;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") await audioCtx.resume();
+  const source = audioCtx.createMediaStreamSource(mediaStream);
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 2048;
+  source.connect(analyser);
+  beginRecord();
+  renderCaption();
+}
+
+function beginRecord() {
+  if (!recOn || !mediaStream || holdMic) return;
+  chunks = [];
+  hadSpeech = false;
+  lastVoice = 0;
+  const mime = pickMime();
+  recorder = mime
+    ? new MediaRecorder(mediaStream, { mimeType: mime })
+    : new MediaRecorder(mediaStream);
+  recorder.ondataavailable = (e) => {
+    if (e.data && e.data.size) chunks.push(e.data);
+  };
+  recorder.onstop = () => {
+    const blob = new Blob(chunks, { type: recorder?.mimeType || "audio/webm" });
+    chunks = [];
+    recorder = null;
+    if (!hadSpeech || blob.size < 1500) {
+      if (recOn && !holdMic) beginRecord();
+      return;
+    }
+    sendAudio(blob);
+  };
+  recorder.start(200);
+  clearInterval(vadTimer);
+  vadTimer = setInterval(() => {
+    const level = rms();
+    setLevel(level);
+    if (!recOn || holdMic) return;
+    const threshold = state.busy ? 0.045 : 0.03;
+    const silenceMs = state.busy ? 380 : 500;
+    if (level > threshold) {
+      hadSpeech = true;
+      lastVoice = Date.now();
+      if (state.busy && !bargeArmed) {
+        bargeArmed = true;
+        post("/api/interrupt");
+        setOrbPhase("live");
+        $("caption").textContent = "Got it…";
+      } else if (!state.busy) {
+        $("caption").textContent = "Hearing you…";
+      }
+    } else if (hadSpeech && Date.now() - lastVoice > silenceMs) {
+      if (recorder && recorder.state === "recording") recorder.stop();
+      clearInterval(vadTimer);
+      vadTimer = 0;
+    }
+  }, 80);
+}
+
+async function sendAudio(blob) {
+  const gen = listenGen;
+  const wasBarge = bargeArmed;
+  bargeArmed = false;
+  state.busy = true;
+  setOrbPhase("thinking");
+  $("caption").textContent = "Transcribing…";
+  renderCaption();
+  try {
+    const res = await fetch("/api/transcribe", {
+      method: "POST",
+      headers: { "Content-Type": blob.type || "audio/webm" },
+      body: blob,
+    });
+    if (gen !== listenGen || !state.live) return;
+    const data = await res.json();
+    const text = (data.text || "").trim();
+    if (!text) {
+      state.notice = data.error || "Did not catch that";
+      state.busy = false;
+      setOrbPhase("live");
+      renderCaption();
+      if (recOn && gen === listenGen) beginRecord();
+      return;
+    }
+    state.notice = "";
+    show("you", text);
+    pending = "";
+    setOrbPhase("thinking");
+    $("caption").textContent = wasBarge ? "Updating…" : "Thinking…";
+    await post("/api/say", { text });
+    if (recOn && gen === listenGen) beginRecord();
+  } catch (err) {
+    if (gen !== listenGen) return;
+    state.busy = false;
+    setOrbPhase("live");
+    $("caption").textContent = err.message || "Transcription failed";
+    renderCaption();
+    if (recOn) beginRecord();
+  }
+}
+
+async function flush() {
+  const text = pending.trim();
+  if (!text || !state.live) return;
+  pending = "";
+  state.busy = true;
+  setOrbPhase("thinking");
+  renderCaption();
+  state.buf = "";
+  await post("/api/say", { text });
+  if (recOn) beginRecord();
+}
+
+fetch("/api/state").then((r) => r.json()).then(applySnapshot).catch(() => {});
+const es = new EventSource("/api/events");
+es.onmessage = (ev) => {
+  const msg = JSON.parse(ev.data);
+  if (msg.type === "snapshot") applySnapshot(msg);
+  if (msg.type === "error") {
+    if (!state.live) return;
+    state.busy = false;
+    state.notice = msg.message;
+    setOrbPhase("live");
+    renderCaption();
+    beginRecord();
+  }
+  if (msg.type === "status") {
+    if (msg.value === "thinking") {
+      state.busy = true;
+      setOrbPhase("thinking");
+      renderCaption();
+    }
+    if (msg.value === "listening") {
+      state.busy = false;
+      setOrbPhase("live");
+      renderCaption();
+    }
+    if (msg.value === "idle") {
+      state.busy = false;
+      setOrbPhase(state.live ? "live" : "idle");
+      renderCaption();
+    }
+  }
+  if (msg.type === "delta") {
+    state.busy = true;
+    setOrbPhase("speaking");
+    state.buf += msg.text;
+    show("me", state.buf, true);
+  }
+  if (msg.type === "assistant") {
+    if (msg.text) {
+      state.buf = msg.text;
+      show("me", msg.text, true);
+    }
+    setOrbPhase("speaking");
+    $("caption").textContent = msg.text ? "Speaking…" : "Listening";
+  }
+  if (msg.type === "spoken") {
+    if (!state.live) return;
+    state.busy = false;
+    holdMic = false;
+    setOrbPhase("live");
+    renderCaption();
+    beginRecord();
+  }
+};
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && state.live) {
+    e.preventDefault();
+    stopListening();
+  }
+});
+
+$("typebox").onsubmit = async (e) => {
+  e.preventDefault();
+  const input = $("typed");
+  const text = input.value.trim();
+  if (!text) return;
+  if (!loggedIn()) {
+    await beginLogin();
+    return;
+  }
+  if (!state.selected) {
+    $("picker").classList.add("open");
+    return;
+  }
+  if (!state.live) await start();
+  input.value = "";
+  show("you", text);
+  pending = text;
+  await flush();
+};
+
+setOrbPhase("idle");
+renderHeader();
+renderCaption();
+</script>
+</body>
+</html>

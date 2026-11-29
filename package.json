@@ -1,0 +1,41 @@
+{
+  "name": "heretalk",
+  "version": "0.1.0",
+  "private": false,
+  "description": "Continuous voice chat about the project currently open in Cursor or Kiro, using your own account.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Tes-bo/heretalk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Tes-bo/heretalk/issues"
+  },
+  "homepage": "https://github.com/Tes-bo/heretalk#readme",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "heretalk": "./bin/heretalk"
+  },
+  "scripts": {
+    "start": "node src/index.mjs",
+    "open": "HERETALK_OPEN=1 node src/index.mjs",
+    "build:stt": "mkdir -p mac/HereTalkSTT.app/Contents/MacOS && cp mac/Info.plist mac/HereTalkSTT.app/Contents/Info.plist && xcrun swiftc -O -framework AppKit -framework Speech -framework Foundation src/stt.swift -o mac/HereTalkSTT.app/Contents/MacOS/HereTalkSTT && codesign --force --deep -s - mac/HereTalkSTT.app",
+    "build:app": "npm run build:stt && bash scripts/build-app.sh",
+    "postinstall": "node scripts/postinstall.mjs"
+  },
+  "dependencies": {
+    "@cursor/sdk": "^1.0.6"
+  },
+  "keywords": [
+    "voice",
+    "cursor",
+    "kiro",
+    "ide",
+    "speech",
+    "macos",
+    "heretalk"
+  ]
+}
